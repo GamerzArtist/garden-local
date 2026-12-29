@@ -1,0 +1,22 @@
+/* Native semantic CSS adaptation of Skins UI MIT components by ksparth12,
+ * pinned commit d1afb4f87641621e1b1942d6fe10e389b27f542d.
+ * registry/button/depth/button-depth.tsx; registry/progress/depth/progress-depth.tsx;
+ * registry/card/clay/card-clay.tsx. Copyright (c) 2026 Skins UI. See vendor/skins-ui-LICENSE.txt.
+ * Ported from Tailwind/Base UI styling into the existing native controls; no added React dependency. */
+:root{--sk-motion-fast:180ms;--sk-motion-slow:520ms;--sk-out:cubic-bezier(.16,1,.3,1);--sk-accent:#343434;--sk-hue-900:#101010;--sk-accent-hover:#484848;--sk-accent-active:#212121;--sk-well:#e6e6e6;--sk-press:#d4d4d4;--sk-hue-700:#879080;--sk-progress-accent:#afb8a1}
+body.dark{--sk-accent:#f7f7f7;--sk-hue-900:#c7c7c7;--sk-accent-hover:#fff;--sk-accent-active:#dadada;--sk-well:#252525;--sk-press:#3c3c3c}
+.primary,.ghost{position:relative;isolation:isolate;user-select:none;transition:background-color var(--sk-motion-fast) var(--sk-out),box-shadow var(--sk-motion-fast) var(--sk-out),scale var(--sk-motion-fast) var(--sk-out)}
+.primary{background:linear-gradient(to bottom,var(--sk-accent),var(--sk-hue-900));box-shadow:inset 0 1px 0 #ffffff40,0 1px 2px #0005,0 8px 18px -8px #0005;border:1px solid #0004}
+.primary:hover:not(:disabled){background:linear-gradient(to bottom,var(--sk-accent-hover),var(--sk-hue-900));transform:none}.primary:active:not(:disabled){scale:.97;background:linear-gradient(to bottom,var(--sk-accent-active),var(--sk-hue-900));transition-property:scale}.primary:disabled,.ghost:disabled{opacity:.45;cursor:not-allowed}
+.ghost{background:linear-gradient(to bottom,var(--surface),var(--sk-well));box-shadow:inset 0 1px 0 #ffffffcc,0 1px 2px #0001,0 8px 18px -8px #0003}
+body.dark .ghost{background:linear-gradient(to bottom,#ffffff23,#ffffff09);box-shadow:inset 0 1px 0 #ffffff24,0 1px 2px #0006,0 8px 18px -8px #0009}
+.ghost:hover:not(:disabled){background:linear-gradient(to bottom,var(--surface),var(--sk-press))}.ghost:active:not(:disabled){scale:.97;background:linear-gradient(to bottom,var(--sk-well),var(--sk-press));transition-property:scale}
+.progress,.bar-track{position:relative;overflow:hidden;border-radius:999px;background:#7f8d701e}body.dark .progress,body.dark .bar-track{background:#adb89e24}
+.progress>i,.bar-track i{height:100%;border-radius:999px;background:linear-gradient(to right,#475447,var(--sk-hue-700),var(--sk-progress-accent));box-shadow:inset 0 1px 0 #ffffff33;transition:width var(--sk-motion-slow) var(--sk-out)}
+/* Clay Card: soft inner shade, broad top-left highlight and neutral floating shadow. */
+.goal-panel{isolation:isolate;box-shadow:inset 0 -8px 16px #00000019,0 2px 4px #0000000e,0 20px 40px -22px #00000038}.goal-panel:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at 25% 0%,#ffffff4d,transparent 55%)}body.dark .goal-panel{box-shadow:inset 0 -8px 16px #0006,0 2px 4px #0003,0 20px 40px -22px #000b}body.dark .goal-panel:before{background:radial-gradient(ellipse at 25% 0%,#ffffff1a,transparent 55%)}
+.panel:not(.goal-panel){box-shadow:inset 0 1px 0 #ffffffad,0 1px 2px #0001,0 9px 16px -13px #0002}body.dark .panel:not(.goal-panel){box-shadow:inset 0 1px 0 #ffffff0e,0 1px 2px #0004,0 9px 16px -13px #0008}
+.nav-button{transition:background-color var(--sk-motion-fast) var(--sk-out),color var(--sk-motion-fast) var(--sk-out),scale var(--sk-motion-fast) var(--sk-out)}.nav-button:active:not(:disabled){scale:.98}.mobile-nav .nav-button:active{scale:.95}
+.mascot-stage{position:relative;width:100%;height:98px;margin:10px 0;overflow:hidden;isolation:isolate;display:grid;place-items:center}.mascot-stage img,.mascot-stage canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0;pointer-events:none}.mascot-stage img{z-index:1;opacity:1;filter:drop-shadow(0 5px 3px #0002);transition:opacity .2s linear}.mascot-stage .mascot-canvas{opacity:0;z-index:2;transition:opacity .2s linear}.mascot-stage.webgl-ready img{opacity:0}.mascot-stage.webgl-ready .mascot-canvas{opacity:1}
+@media(max-width:750px){.mascot-stage{height:106px;margin:8px 0 10px}.mobile-nav .nav-button{transition:none}}
+@media(prefers-reduced-motion:reduce){.primary,.ghost,.nav-button,.progress>i,.bar-track i,.mascot-stage img,.mascot-stage canvas{transition:none!important;scale:1!important}}

@@ -1,0 +1,29 @@
+export const KEY='garden-workspace-v1';
+export const STATUSES=['New','Drafting','Ready','Sent','Archived'];
+export const dateKey=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const today=dateKey;
+export function id(){return globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)}
+export function createState(){return {version:1,prefs:{theme:'light',dailyGoal:3,notes:''},project:{name:'Acorn Studio',domain:'acorn.example',summary:'A small, independent product studio.',audience:'Independent founders and small teams'},leads:[
+{id:'sample-1',channel:'Reddit',title:'Looking for a lightweight project tracker',source:'',notes:'Illustrative opportunity, not a real post.',draft:'I’d start with a lightweight shared list. Happy to compare approaches if you’re interested.',status:'Drafting',date:today(),sample:true},
+{id:'sample-2',channel:'X',title:'How do you track which launch channel works?',source:'',notes:'Illustrative opportunity, not a real post.',draft:'',status:'New',date:today(),sample:true},
+{id:'sample-3',channel:'LinkedIn',title:'Small-team workflows without a heavy CRM',source:'',notes:'Illustrative opportunity, not a real post.',draft:'A focused follow-up queue might be worth testing.',status:'Ready',date:today(),sample:true}],
+tasks:[{id:'task-1',title:'Write a focused audience statement',category:'Positioning',done:false},{id:'task-2',title:'Document two competing alternatives',category:'Research',done:false},{id:'task-3',title:'Prepare three useful replies',category:'Outreach',done:false}],
+competitors:[]}}
+const clean=(v,max=4000)=>String(v??'').trim().slice(0,max);
+export function domain(v){let raw=clean(v,256);if(!/^https?:\/\//i.test(raw))raw='https://'+raw;const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||!u.hostname.includes('.')||u.username||u.password)throw Error('Enter a valid website domain.');return u.hostname}
+export function sourceLink(v){if(!clean(v))return '';let u=new URL(clean(v,2000));if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Use a valid http or https source URL.');return u.href}
+export function recordProject(s,p){let name=clean(p.name,100);if(!name)throw Error('Project name is required.');return {...s,project:{name,domain:domain(p.domain),summary:clean(p.summary),audience:clean(p.audience,500)}}}
+export function upsertLead(s,p){let title=clean(p.title,240);if(!title)throw Error('Opportunity title is required.');let found=s.leads.find(x=>x.id===p.id);if(p.id&&!found)throw Error('Unknown opportunity.');if(!STATUSES.includes(p.status))throw Error('Choose a valid status.');let next={id:found?.id||id(),title,channel:clean(p.channel,30)||'Other',source:sourceLink(p.source),notes:clean(p.notes),draft:clean(p.draft,8000),status:p.status,date:found?.date||today(),sample:found?.sample??false,sentDate:p.status==='Sent'?(found?.status==='Sent'?found.sentDate||found.date:today()):''};return {...s,leads:found?s.leads.map(x=>x.id===next.id?next:x):[next,...s.leads]}}
+export function toggleTask(s,id){return {...s,tasks:s.tasks.map(x=>x.id===id?{...x,done:!x.done}:x)}}
+export function addTask(s,title,category){title=clean(title,240);if(!title)throw Error('Task title is required.');return {...s,tasks:[...s.tasks,{id:id(),title,category:clean(category,50)||'General',done:false}]}}
+export function addCompetitor(s,name,url,notes){name=clean(name,100);if(!name)throw Error('Competitor name required.');return {...s,competitors:[...s.competitors,{id:id(),name,domain:domain(url),notes:clean(notes)}]}}
+export function removeRecord(s,collection,id){if(!['leads','tasks','competitors'].includes(collection))return s;return {...s,[collection]:s[collection].filter(x=>x.id!==id)}}
+export function metrics(s){let leads=s.leads.filter(x=>!x.sample);return {opportunities:leads.length,drafts:leads.filter(x=>x.draft.trim()).length,sent:leads.filter(x=>x.status==='Sent').length,completed:s.tasks.filter(x=>x.done).length,total:s.tasks.length}}
+const isString=v=>typeof v==='string';
+const allStrings=(obj,keys)=>obj&&keys.every(k=>isString(obj[k]));
+export function validState(v){return Boolean(v?.version===1&&allStrings(v.project,['name','domain','summary','audience'])&&v.project.name.trim()&&v.project.domain.trim()&&Array.isArray(v.leads)&&v.leads.every(x=>allStrings(x,['id','title','channel','source','notes','draft','status','date'])&&typeof x.sample==='boolean'&&STATUSES.includes(x.status))&&Array.isArray(v.tasks)&&v.tasks.every(x=>allStrings(x,['id','title','category'])&&typeof x.done==='boolean')&&Array.isArray(v.competitors)&&v.competitors.every(x=>allStrings(x,['id','name','domain','notes'])))}
+export function getStorage(env=globalThis){try{return env.localStorage}catch{return null}}
+export function load(store){try{let raw=store.getItem(KEY);if(raw){let v=JSON.parse(raw);if(validState(v))return {...v,prefs:{theme:v.prefs?.theme==='dark'?'dark':'light',dailyGoal:Number.isInteger(v.prefs?.dailyGoal)&&v.prefs.dailyGoal>=1&&v.prefs.dailyGoal<=99?v.prefs.dailyGoal:3,notes:typeof v.prefs?.notes==='string'?v.prefs.notes.slice(0,8000):''}}}}catch{}return createState()}
+export function save(store,s){try{store.setItem(KEY,JSON.stringify(s));return true}catch{return false}}
+
+export function updatePreferences(s,p){let goal=Number(p.dailyGoal??s.prefs?.dailyGoal??3);if(!Number.isInteger(goal)||goal<1||goal>99)throw Error('Daily goal must be a whole number from 1 to 99.');return {...s,prefs:{theme:p.theme==='dark'?'dark':p.theme==='light'?'light':s.prefs?.theme||'light',dailyGoal:goal,notes:clean(p.notes??s.prefs?.notes,8000)}}}
+export function dailyProgress(s,date=today()){const sent=s.leads.filter(x=>!x.sample&&x.status==='Sent'&&(x.sentDate||x.date)===date).length;return {sent,goal:s.prefs?.dailyGoal||3}}
