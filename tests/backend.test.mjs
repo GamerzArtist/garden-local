@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:net';
+import {get as httpGet} from 'node:http';
 import {once} from 'node:events';
 import {WorkspaceStore,validateWorkspace} from '../backend/store.mjs';
 import {upsertLead,addTask,addCompetitor,updatePreferences,recordProject,createState} from '../dist/app/state.mjs';
@@ -39,6 +40,12 @@ test('HTTP API: real persistence, bad origin, token protection, stale writes and
   const race=await Promise.all([put({revision:0,state:next}),put({revision:0,state:next})]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
   assert.equal((await put({revision:0,state:w.state})).status,409);
   assert.equal((await fetch(url+'/app/')).status,200);
+  // Simulate opening the shared app link from an unrelated browser page.
+  const navigationStatus=(route,headers)=>new Promise((resolve,reject)=>{const request=httpGet(url+route,{headers},res=>{res.resume();resolve(res.statusCode)});request.on('error',reject)});
+  const navigationHeaders={'Sec-Fetch-Site':'cross-site','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'};
+  assert.equal(await navigationStatus('/app/',navigationHeaders),200);
+  assert.equal(await navigationStatus('/api/workspace',navigationHeaders),403);
+  assert.equal(await navigationStatus('/app/',{...navigationHeaders,'Sec-Fetch-Dest':'iframe'}),403);
   assert.equal((await fetch(url+'/api/summary').then(r=>r.json())).metrics.opportunities,1);
   const actions=await fetch(url+'/api/next-actions').then(r=>r.json());assert.equal(actions.revision,1);assert.equal(actions.draft.length,1);assert.equal(actions.draft[0].title,'HTTP persistence test');assert.equal(actions.ready.length,0);
   await stop();await start();const reopened=await fetch(url+'/api/workspace').then(r=>r.json());assert.equal(reopened.revision,1);assert.equal(reopened.state.leads[0].title,'HTTP persistence test');assert.notEqual(reopened.token,w.token);

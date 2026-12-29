@@ -25,9 +25,12 @@ function body(req){
  });
 }
 const server=http.createServer(async(req,res)=>{
-  if(!allowed(req)){json(res,403,{error:'Local origin required.'});return}
   let url;try{url=new URL(req.url,origin)}catch{json(res,400,{error:'Invalid URL.'});return}
-  if(url.pathname.startsWith('/api/')){
+  // Navigation from e.g. a ChatGPT link can be cross-site; only allow a
+  // top-level document navigation to static UI, never to a data/API route.
+  const h=req.headers, api=url.pathname.startsWith('/api/'), nav=!api&&url.pathname.match(/^\/(?:app\/?)?$/)&&h.host===host&&url.origin===origin&&req.method==='GET'&&h['sec-fetch-mode']==='navigate'&&h['sec-fetch-dest']==='document'&&!h.origin;
+  if(!allowed(req)&&!nav){json(res,403,{error:'Local origin required.'});return}
+  if(api){
     if(req.method==='GET'&&url.pathname==='/api/workspace'){json(res,200,{...db.read(),token});return}
     if(req.method==='GET'&&url.pathname==='/api/summary'){json(res,200,db.summary());return}
     if(req.method==='GET'&&url.pathname==='/api/next-actions'){const w=db.read();json(res,200,{revision:w.revision,...nextActions(w.state)});return}
