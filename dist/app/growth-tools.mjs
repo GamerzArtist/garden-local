@@ -1,3 +1,4 @@
+import {createDiscoveryTools} from './discovery-tools.mjs';
 import {getAIStatus,runAI,publicSearch,getInsights,searchSaved,currentRevision,getRuns,getRun,deleteRun,getAudits,runAudit,deleteAudit} from './backend.mjs';
 import {upsertLead,updatePreferences} from './state.mjs';
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -7,20 +8,20 @@ const empty=t=>'<p class="empty">'+esc(t)+'</p>';
 export function createGrowthTools(hooks){
  const {state,render,page,navigate,commit,editLead,notify}=hooks;
  let report=null,range=30,reportError='',reportSequence=0;
- let searchMode='hn',query='',results=[],searched=false,searchBusy=false,searchError='';
+ const discoveryTools=createDiscoveryTools(hooks);
  let status=null,engineError='',kind='assistant',leadId='',prompt='',answer='',result=null,aiBusy=false;
  let statusSequence=0;
- let resultQueryMode='hn';
+
  let auditList=[],activeAudit=null,auditMode='public',auditUrl=null,auditHtml='',auditBusy=false,auditError='',auditLoaded=false,auditSeq=0;
  let history={runs:[],total:0,limit:12,offset:0},historyError='',historySequence=0,historyLoading=false;
- function capture(){const a=document.querySelector('#ai-form');if(a&&!aiBusy){const d=new FormData(a);kind=String(d.get('kind')||'assistant');leadId=String(d.get('leadId')||'');prompt=String(d.get('prompt')||'')}const out=document.querySelector('#ai-answer');if(out)answer=out.value;const f=document.querySelector('#discovery-form');if(f&&!searchBusy){const d=new FormData(f);searchMode=String(d.get('source')||'hn');query=String(d.get('query')||'')}const af=document.querySelector('#audit-form');if(af&&!auditBusy){const d=new FormData(af);auditMode=String(d.get('mode')||'public');auditUrl=String(d.get('url')||'');auditHtml=String(d.get('html')||'')}}
+ function capture(){const a=document.querySelector('#ai-form');if(a&&!aiBusy){const d=new FormData(a);kind=String(d.get('kind')||'assistant');leadId=String(d.get('leadId')||'');prompt=String(d.get('prompt')||'')}const out=document.querySelector('#ai-answer');if(out)answer=out.value;discoveryTools.capture();const af=document.querySelector('#audit-form');if(af&&!auditBusy){const d=new FormData(af);auditMode=String(d.get('mode')||'public');auditUrl=String(d.get('url')||'');auditHtml=String(d.get('html')||'')}}
  function redraw(target,captureInputs=true){if(page()===target){if(captureInputs)capture();render()}}
  async function refreshEngine(){const i=++statusSequence;try{const x=await getAIStatus();if(i!==statusSequence)return;status=x;engineError=''}catch(e){if(i!==statusSequence)return;status=null;engineError=e.message}redraw('Assistant')}
  async function refreshReport(){const i=++reportSequence;report=null;reportError='';redraw('Analytics');try{const r=await getInsights(range);if(i!==reportSequence)return;report=r}catch(e){if(i!==reportSequence)return;reportError=e.message}redraw('Analytics')}
  async function refreshHistory(offset=history.offset,refresh=true){
   const i=++historySequence;historyLoading=true;historyError='';try{const next=await getRuns(offset);if(i!==historySequence)return;history=next}catch(e){if(i!==historySequence)return;historyError=e.message}finally{if(i===historySequence){historyLoading=false;if(refresh&&['Assistant','Agents'].includes(page()))redraw(page())}}
  }
- function enter(p){if(p==='Assistant'){refreshEngine();refreshHistory(0)}if(p==='Agents')refreshHistory(0);if(p==='Analytics')refreshReport();if(p==='Research')refreshAudits()}
+ function enter(p){if(p==='Assistant'){refreshEngine();refreshHistory(0)}if(p==='Agents')refreshHistory(0);if(p==='Analytics')refreshReport();if(p==='Research')refreshAudits();if(p==='Discovery')discoveryTools.enter()}
  function historyPanel(){
   const rows=history.runs.map(x=>{
     const date=new Date(x.createdAt).toLocaleString();
@@ -58,10 +59,7 @@ export function createGrowthTools(hooks){
   const tasks=r.nextSteps.slice(0,8).map(x=>'<div class="row"><div><b>'+esc(x.title)+'</b><small>'+esc(x.why)+'</small></div>'+button('Open',x.kind==='task'?'open-plan':x.kind==='competitors'?'open-research':'open-lead',x.id||'')+'</div>').join('');
   return heading+'<div class="stats">'+cards+'</div><section class="panel section-gap"><div class="panel-head"><h2>Activity over time</h2><span class="chart-legend"><span><i></i>Added</span><span><i></i>Marked sent</span></span></div><div class="activity-chart" role="img" aria-label="Daily added and marked-sent activity">'+chart+'</div><div class="chart-caption"><span>'+esc(r.window.from)+'</span><span>'+esc(r.window.asOf)+'</span></div></section><div class="cols section-gap">'+panel('Channel performance',channel+button('Export leads CSV','csv'))+panel('Recommended next steps',tasks||empty('Nothing queued.'))+'</div><p class="muted">'+esc(r.disclaimer)+'</p>';
  }
- function discovery(){
-  const rows=results.map((x,i)=>'<article class="lead-card"><div><span class="meta">'+esc(x.channel||x.kind)+' · '+esc(x.date||x.status||(x.kind==='creator'?'Public developer profile':x.kind==='repository'?'Public repository':resultQueryMode==='saved'?'Saved record':'Public discussion'))+'</span><h2>'+esc(x.title)+'</h2><p class="muted">'+esc(x.notes||x.domain||x.category||'')+'</p>'+(x.source?'<a class="source-link" href="'+esc(x.source)+'" target="_blank" rel="noopener noreferrer">Read public source ↗</a>':'')+'</div><div class="lead-actions">'+(resultQueryMode==='saved'?button('Open',x.kind==='lead'?'open-lead':x.kind==='competitor'?'open-research':'open-plan',x.id):button(state().leads.some(l=>l.source===x.source)?'Saved':x.kind==='creator'?'Save creator':'Save opportunity','accept-discovery',String(i),'primary'))+'</div></article>').join('');
-  return '<div class="intro"><div><span class="eyebrow">GARDEN / DISCOVERY</span><h1>Find your next conversation.</h1><p>Explore public discussions, developer profiles, repositories and saved opportunities.</p></div></div><section class="panel search-hero"><div class="panel-head"><h2>Search discovery</h2><span class="badge">Read only</span></div><form id="discovery-form"><label class="field">Source<select name="source" '+(searchBusy?'disabled':'')+'>'+[['hn','Hacker News'],['github','GitHub issues'],['github-users','GitHub creators'],['github-repos','GitHub repositories'],['saved','My saved workspace']].map(([v,t])=>'<option value="'+v+'" '+(v===searchMode?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="field">Search terms<input name="query" maxlength="120" '+(searchBusy?'disabled':'')+' required placeholder="e.g. teacher planning tools" value="'+esc(query)+'"></label><button class="primary" type="submit" '+(searchBusy?'disabled':'')+'>'+(searchBusy?'Searching…':'Search')+'</button></form><p class="muted">Public search shares only these search terms with the selected source. Nothing is posted or sent.</p></section>'+(searchError?'<p class="warning">'+esc(searchError)+'</p>':'')+'<div class="lead-list section-gap">'+(rows||panel('Results',empty(searched?'No matching records.':'Search for a real discussion, creator or repository above.')))+'</div>';
- }
+ function discovery(){return discoveryTools.view()}
  function agents(){
   return '<div class="intro"><div><span class="eyebrow">GARDEN / AGENTS</span><h1>Specialist workflows.</h1><p>Run focused tasks with your local model and review their outputs.</p></div></div><div class="cols">'+[['assistant','Workspace assistant','Ask questions grounded in your saved records.'],['draft','Outreach writer','Prepare a personal reply to a saved conversation.'],['strategy','Strategy planner','Turn your research and tasks into a practical plan.']].map(([v,t,d])=>'<section class="panel agent-card"><span class="agent-icon">✳</span><h2>'+t+'</h2><p class="muted">'+d+'</p>'+button('Open workflow','agent-mode',v,'primary')+'</section>').join('')+'</div><p class="muted">No workflow is authorized to publish, send messages, or alter your records without your review.</p>'+historyPanel();
  }
@@ -74,17 +72,14 @@ export function createGrowthTools(hooks){
    e.preventDefault();if(auditBusy)return true;capture();const request={mode:auditMode,url:auditUrl||undefined,html:auditMode==='html'?auditHtml:undefined};auditBusy=true;++auditSeq;auditError='';redraw('Research',false);
    try{const value=await runAudit(request);activeAudit=value;auditList=[value,...auditList.filter(x=>x.id!==value.id)];auditMode=request.mode;auditHtml=''}catch(err){auditError=err.message}finally{auditBusy=false;redraw('Research',false);await refreshAudits()}return true;
   }
-  if(e.target.id==='discovery-form'){
-   e.preventDefault();if(searchBusy)return true;capture();const chosen=searchMode,term=query;resultQueryMode=chosen;searchBusy=true;searchError='';results=[];searched=true;redraw('Discovery',false);
-   try{results=chosen==='saved'?await searchSaved(term):(await publicSearch({source:chosen,query:term})).items}catch(err){searchError=err.message}finally{searchBusy=false;redraw('Discovery',false)}return true;
-  }return false;
+  if(e.target.id==='discovery-form'){await discoveryTools.submit(e);return true}return false;
  }
  async function handleClick(b){
   const a=b.dataset.toolAction,id=b.dataset.toolId;if(!a)return false;
   if(a==='report-range'){range=Number(id);await refreshReport()}
   else if(a==='refresh-ai'){capture();await refreshEngine()}
   else if(a==='agent-mode'){kind=id;navigate('Assistant')}
-  else if(a==='creator-discovery'||a==='repository-discovery'){if(searchBusy){notify('Wait for the active search to finish.');return true}searchMode=a==='creator-discovery'?'github-users':'github-repos';results=[];searched=false;searchError='';navigate('Discovery')}
+  else if(a==='creator-discovery'||a==='repository-discovery')discoveryTools.openMode(a==='creator-discovery'?'github-users':'github-repos')
   else if(a==='refresh-history'){await refreshHistory(history.offset)}
   else if(a==='history-page'){await refreshHistory(Number(id))}
   else if(a==='load-run'){if(aiBusy){notify('Wait for the active generation.');return true}try{const old=await getRun(id);if(old.status==='succeeded'){if(page()!=='Assistant')navigate('Assistant');capture();kind=old.kind;leadId=old.leadId||'';prompt=old.prompt;answer=old.result||'';result={...old,revision:old.sourceRevision,text:old.result};engineError='';redraw('Assistant',false)}}catch(e){notify(e.message)}}
@@ -96,12 +91,12 @@ export function createGrowthTools(hooks){
   else if(a==='open-plan')navigate('Strategy');
   else if(a==='open-research')navigate('Research');
   else if(a==='csv'){const link=document.createElement('a');link.href='/api/leads.csv';link.download='garden-leads.csv';link.click()}
-  else if(a==='accept-discovery'){const x=results[Number(id)];if(x&&!state().leads.some(l=>l.source===x.source)){await commit(upsertLead(state(),{title:x.title,channel:x.channel,source:x.source,notes:x.notes,draft:'',status:'New'}))}}
+  else if(await discoveryTools.click(b))return true
   else if(a==='copy-ai'){capture();try{await navigator.clipboard.writeText(answer);notify('Result copied.')}catch{document.querySelector('#ai-answer')?.select()}}
   else if(a==='save-ai-draft'){capture();if(result?.revision!==currentRevision()){notify('Workspace changed. Generate again before saving.');return true}const l=state().leads.find(x=>x.id===result?.leadId);if(l&&confirm('Replace the saved draft with this reviewed result?')){const ok=await commit(upsertLead(state(),{...l,draft:answer,status:'Drafting'}));if(ok)result.revision=currentRevision()}}
   else if(a==='save-ai-notes'){capture();if(result?.revision!==currentRevision()){notify('Workspace changed. Generate again before saving.');return true}if(confirm('Replace planning notes with this reviewed result?')){const ok=await commit(updatePreferences(state(),{notes:answer}));if(ok)result.revision=currentRevision()}}
   return true;
  }
- function handleChange(el){if(el.id==='ai-kind'){capture();const wrap=document.querySelector('#ai-lead-wrap');if(wrap)wrap.hidden=kind!=='draft'}if(el.id==='audit-mode'){capture();const wrap=document.querySelector('#audit-html-wrap');if(wrap)wrap.hidden=auditMode!=='html'}}
+ function handleChange(el){if(discoveryTools.change(el))return;if(el.id==='ai-kind'){capture();const wrap=document.querySelector('#ai-lead-wrap');if(wrap)wrap.hidden=kind!=='draft'}if(el.id==='audit-mode'){capture();const wrap=document.querySelector('#audit-html-wrap');if(wrap)wrap.hidden=auditMode!=='html'}}
  return {aiPanel,analytics,discovery,agents,auditPanel,enter,handleSubmit,handleClick,handleChange,capture};
 }

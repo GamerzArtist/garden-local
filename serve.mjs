@@ -9,6 +9,8 @@ import {createAIEngine,normalizeRequest} from './backend/ai.mjs';
 import {AgentRunStore} from './backend/run-store.mjs';
 import {auditPublicSite,analyzeHtml,validatePublicHostname} from './backend/site-audit.mjs';
 import {AuditStore} from './backend/audit-store.mjs';
+import {DiscoveryRoundStore} from './backend/round-store.mjs';
+import {saveRoundSelection} from './backend/round-actions.mjs';
 import {createAgentSDKEngine} from './backend/agent-sdk.mjs';
 import {discover} from './backend/discovery.mjs';
 import {buildInsights,discoverRecords,exportLeadsCSV} from './backend/insights.mjs';
@@ -18,7 +20,7 @@ if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('PORT must be 
 const data=path.resolve(process.env.GARDEN_DB||fileURLToPath(new URL('./.garden-data/workspace.sqlite',import.meta.url)));
 const db=new WorkspaceStore(data), host='127.0.0.1:'+port, origin='http://'+host, token=randomBytes(32).toString('hex');
 const ai=process.env.GARDEN_AI_ADAPTER==='direct'?createAIEngine():createAgentSDKEngine();let discoveryBusy=false,generationBusy=false,auditBusy=false;
-const runs=new AgentRunStore(db.db);runs.interruptPending();const audits=new AuditStore(db.db);
+const runs=new AgentRunStore(db.db);runs.interruptPending();const audits=new AuditStore(db.db);const rounds=new DiscoveryRoundStore(db.db);
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8'};
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(JSON.stringify(value))}
 function allowed(req){const h=req.headers;return h.host===host&&(!h.origin||h.origin===origin)&&(!h['sec-fetch-site']||['same-origin','none'].includes(h['sec-fetch-site']))}
@@ -66,6 +68,21 @@ const server=http.createServer(async(req,res)=>{
         json(res,405,{error:'Method not allowed.'});return
       }catch(e){json(res,e.status||500,{error:e.status?e.message:'Audit history unavailable.'});return}
     }
+    if(url.pathname==='/api/discovery/rounds'||/^\/api\/discovery\/rounds\/[a-f0-9-]{36}(?:\/save)?$/.test(url.pathname)){
+      if(!authed(req)){json(res,403,{error:'Refresh Garden to reconnect.'});return}
+      try{
+        if(req.method==='GET'&&url.pathname==='/api/discovery/rounds'){json(res,200,rounds.list({limit:Number(url.searchParams.get('limit')||12),offset:Number(url.searchParams.get('offset')||0)}));return}
+        const parts=url.pathname.split('/'),id=parts[4],save=parts[5]==='save';
+        if(req.method==='GET'&&id&&!save){const round=rounds.get(id);json(res,round?200:404,round||{error:'Round not found.'});return}
+        if(req.method==='DELETE'&&id&&!save){const removed=rounds.remove(id);json(res,removed?200:404,removed?{removed:true}:{error:'Round not found.'});return}
+        if(req.method==='POST'&&id&&save){
+          if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')){json(res,415,{error:'JSON required.'});return}
+          let payload;try{payload=await body(req)}catch(e){json(res,e.status||400,{error:e.message});return}
+          json(res,200,saveRoundSelection(db,rounds,{roundId:id,revision:payload?.revision,canonicalIds:payload?.canonicalIds}));return
+        }
+        json(res,405,{error:'Method not allowed.'});return
+      }catch(e){json(res,e.status||500,{error:e.status?e.message:'Discovery round operation failed.'});return}
+    }
     if(req.method==='GET'&&url.pathname==='/api/insights'){
       const w=db.read(),days=Number(url.searchParams.get('days')||30);
       if(![7,30,90].includes(days)){json(res,400,{error:'Choose 7, 30 or 90 days.'});return}
@@ -107,7 +124,11 @@ const server=http.createServer(async(req,res)=>{
           }finally{auditBusy=false}
         }
         if(discoveryBusy){json(res,429,{error:'A public search is already running.'});return}
-        discoveryBusy=true;try{json(res,200,await discover(payload))}finally{discoveryBusy=false};return
+        if(rounds.list({limit:1,offset:0}).total>=rounds.maxRounds){json(res,409,{error:'Round history is full. Remove an old round before searching.'});return}
+        discoveryBusy=true;try{
+          const response=await discover(payload),round=rounds.create(response,{workspaceRevision:db.read().revision});
+          json(res,200,{...response,items:round.items,round});
+        }finally{discoveryBusy=false};return
       }catch(e){json(res,e.status||500,{error:e.status?e.message:'Garden could not complete this request.'});return}
     }
     if(req.method==='PUT'&&url.pathname==='/api/workspace'){

@@ -22,3 +22,8 @@ export function deleteRun(id){return historyRequest('/api/ai/runs/'+encodeURICom
 export function getAudits(){return historyRequest('/api/research/audits')}
 export function runAudit(payload){return post('/api/research/audit',payload)}
 export function deleteAudit(id){return historyRequest('/api/research/audits/'+encodeURIComponent(id),'DELETE')}
+
+export function getRounds(offset=0){return historyRequest('/api/discovery/rounds?limit=12&offset='+offset)}
+export function getRound(id){return historyRequest('/api/discovery/rounds/'+encodeURIComponent(id))}
+export function deleteRound(id){return historyRequest('/api/discovery/rounds/'+encodeURIComponent(id),'DELETE')}
+export async function saveRound(id,canonicalIds){const result=await post('/api/discovery/rounds/'+encodeURIComponent(id)+'/save',{revision,canonicalIds});revision=result.revision;return result}

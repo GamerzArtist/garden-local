@@ -1,5 +1,5 @@
 import {createGrowthTools} from './growth-tools.mjs';
-import {connect,storeWorkspace,getNextActions} from './backend.mjs';
+import {connect,storeWorkspace,getNextActions,saveRound} from './backend.mjs';
 import {mountMascots} from './mascots.mjs';
 import{KEY,STATUSES,getStorage,load,validState,metrics,domain,recordProject,upsertLead,addTask,toggleTask,addCompetitor,removeRecord,updatePreferences,dailyProgress,dateKey}from './state.mjs';
 const $=q=>document.querySelector(q),esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])),icon=n=>'<svg aria-hidden="true"><use href="#i-'+n+'"/></svg>';
@@ -16,6 +16,12 @@ async function commit(next,formSave=false){
  try{state=await storeWorkspace(next);storageLabel('Saved on this computer');notify('Saved to local database.');growth.capture();render();if(page==='Assistant')refreshQueue();if(page==='Analytics')growth.enter(page);return true}
  catch(e){storageLabel('Not saved - retry');notify(e.message);if(formSave)throw e;return false}
  finally{busy=false}
+}
+async function saveDiscoverySelection(roundId,canonicalIds){
+ if(busy||!connected){throw Error(busy?'A save is already in progress.':'Database offline. Reload Garden.')}
+ busy=true;storageLabel('Saving selected results...');
+ try{const out=await saveRound(roundId,canonicalIds);state=out.state;storageLabel('Saved on this computer');notify(out.added+' saved'+(out.alreadySaved?' · '+out.alreadySaved+' already saved':''));if(page!=='Discovery')render();return out}
+ catch(e){storageLabel('Not saved - retry');notify(e.message);throw e}finally{busy=false}
 }
 function button(label,action,cls='ghost',id=''){return '<button type="button" class="'+cls+'" data-action="'+action+'"'+(id?' data-id="'+esc(id)+'"':'')+'>'+label+'</button>'}
 function intro(title,sub,action=''){return '<div class="intro"><div><span class="eyebrow">Garden / Your workspace</span><h1>'+title+'</h1><p>'+sub+'</p></div>'+action+'</div>'}
@@ -56,7 +62,7 @@ function exportState(){let a=document.createElement('a');a.href=URL.createObject
 $('#project-btn').onclick=project;$('#global-search').addEventListener('submit',e=>{e.preventDefault();const value=$('#global-query').value;navigate('Leads','All');query=value;render();$('#search')?.focus()});
 document.addEventListener('click',async e=>{let b=e.target.closest('button');if(!b)return;if(b.dataset.toolAction){e.preventDefault();await growth.handleClick(b);return}if(b.dataset.page){navigate(b.dataset.page);return}if(b.dataset.channel){navigate(creatorChannels.includes(b.dataset.channel)?'Find Influencers':'Leads',b.dataset.channel);return}if(b.dataset.theme){commit(updatePreferences(state,{theme:b.dataset.theme}));return}if(b.dataset.setting){settingsTab=b.dataset.setting;render();return}if(b.dataset.filter){filter=b.dataset.filter;render();document.querySelector('[data-filter="'+filter+'"]').focus();return}let a=b.dataset.action,id=b.dataset.id;if(!a)return;if(b.closest('form'))e.preventDefault();if(a==='add-lead'||a==='edit-lead')editLead(id);else if(a==='edit-project')project();else if(a==='go-strategy')navigate('Strategy');else if(a==='go-opportunities')navigate('Leads');else if(a==='go-research')navigate('Research');else if(a==='go-analytics')navigate('Analytics');else if(a==='edit-goal')open('Daily goal',field('Replies you aim to mark sent daily','dailyGoal',state.prefs?.dailyGoal||3,'number'),d=>updatePreferences(state,d));else if(a==='edit-notes')open('Planning notes',field('Your notes','notes',state.prefs?.notes||'','textarea'),d=>updatePreferences(state,d));else if(a==='theme-light'||a==='theme-dark')commit(updatePreferences(state,{theme:a.split('-')[1]}));else if(a==='add-task')open('Add a growth task',field('Task','title')+field('Focus area','category','General'),d=>addTask(state,d.title,d.category));else if(a==='add-competitor')open('Add a competitor',field('Name','name')+field('Website','domain')+field('What makes it different?','notes','','textarea'),d=>addCompetitor(state,d.name,d.domain,d.notes));else if(a==='refresh-queue')refreshQueue();else if(a==='export')exportState();else if(a==='import')importState();else if(a==='copy-draft'){let t=form.elements.draft;try{await navigator.clipboard.writeText(t.value);notify('Draft copied. Nothing sent.')}catch{t.focus();t.select();notify('Select and copy the draft.')}}else if(a==='remove-samples'){commit({...state,leads:state.leads.filter(x=>!x.sample)})}else if(a.startsWith('remove-')){let col={'remove-task':'tasks','remove-competitor':'competitors','remove-lead':'leads'}[a];if(col){if(!confirm('Remove this local record?'))return;if(await commit(removeRecord(state,col,id))&&editor.open)editor.close()}}});
 document.addEventListener('change',async e=>{growth.handleChange(e.target);if(e.target.dataset.task&&!await commit(toggleTask(state,e.target.dataset.task)))render()});
-const growth=createGrowthTools({state:()=>state,page:()=>page,navigate,render,commit,editLead,notify});
+const growth=createGrowthTools({state:()=>state,page:()=>page,navigate,render,commit,editLead,notify,saveDiscoverySelection});
 document.addEventListener('submit',e=>{if(['ai-form','discovery-form','audit-form'].includes(e.target.id))growth.handleSubmit(e)});
 const initial=readHash();page=initial.page;channel=initial.channel;
 storageLabel('Connecting to database…');
