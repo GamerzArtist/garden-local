@@ -14,7 +14,7 @@ async function fixture(t,handler){
   const server=http.createServer(handler);
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections()}));
-  return createAIEngine({port:server.address().port,timeoutMs:4000});
+  return createAIEngine({port:server.address().port,model:'',key:'',timeoutMs:4000});
 }
 const json=(res,data,status=200)=>res.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(data));
 const read=async(req)=>{let raw='';for await(const part of req)raw+=part;return JSON.parse(raw)};

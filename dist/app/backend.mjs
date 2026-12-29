@@ -13,3 +13,12 @@ export async function runAI(payload){const expected=revision,result=await post('
 export async function publicSearch(payload){return post('/api/discovery',payload)}
 export async function getInsights(days){const data=await request('/api/insights?days='+days);if(data.revision!==revision)throw Error('Workspace changed. Reload for the latest reports.');return data.report}
 export async function searchSaved(q){const data=await request('/api/saved-search?q='+encodeURIComponent(q));if(data.revision!==revision)throw Error('Workspace changed. Reload for the latest results.');return data.results}
+
+function historyRequest(path,method='GET'){if(!token)throw Error('Garden is not connected. Reload.');return request(path,{method,headers:{'X-Garden-Token':token}})}
+export function getRuns(offset=0){return historyRequest('/api/ai/runs?limit=12&offset='+offset)}
+export function getRun(id){return historyRequest('/api/ai/runs/'+encodeURIComponent(id))}
+export function deleteRun(id){return historyRequest('/api/ai/runs/'+encodeURIComponent(id),'DELETE')}
+
+export function getAudits(){return historyRequest('/api/research/audits')}
+export function runAudit(payload){return post('/api/research/audit',payload)}
+export function deleteAudit(id){return historyRequest('/api/research/audits/'+encodeURIComponent(id),'DELETE')}

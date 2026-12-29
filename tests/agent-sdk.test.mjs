@@ -13,7 +13,7 @@ const json=(res,data,status=200)=>res.writeHead(status,{'Content-Type':'applicat
 async function fixture(t,handler){
  const server=http.createServer(handler);server.listen(0,'127.0.0.1');await once(server,'listening');
  t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections()}));
- return createAgentSDKEngine({port:server.address().port,timeoutMs:4000});
+ return createAgentSDKEngine({port:server.address().port,model:'',key:'garden-local',timeoutMs:4000});
 }
 async function read(req){let raw='';for await(const part of req)raw+=part;return JSON.parse(raw)}
 const completion=()=>({id:'chatcmpl-fixture',object:'chat.completion',created:Math.floor(Date.now()/1000),model:'fixture-model',choices:[{index:0,message:{role:'assistant',content:'Fixture answer from SDK'},finish_reason:'stop',logprobs:null}],usage:{prompt_tokens:25,completion_tokens:8,total_tokens:33}});

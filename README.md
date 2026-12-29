@@ -8,11 +8,13 @@ Requires Node.js 22.13+ (24 recommended). Run:
     npm ci
     npm start
 
-Open http://127.0.0.1:4185/app/. Your SQLite database is saved to .garden-data/workspace.sqlite, excluded from Git. Settings → Data supports JSON import/export; Analytics offers CSV. API is bound only to loopback, validates the browser origin and consumes a write token with revision checks. Do not expose it to the internet. Any local process able to reach the loopback server can access this single workspace; use only on a trusted computer.
+Open http://127.0.0.1:4185/app/. Your SQLite database is saved to .garden-data/workspace.sqlite, excluded from Git. Settings → Data supports workspace JSON import/export; Analytics offers CSV. These JSON/CSV exports include workspace records, not the separate agent-run and site-audit history tables. To back up everything, stop Garden, then make a copy of the complete .garden-data directory (including any SQLite WAL/SHM files). API is bound only to loopback, validates the browser origin and consumes a write token with revision checks. Do not expose it to the internet. Any local process able to reach the loopback server can access this single workspace; use only on a trusted computer.
 
-- Discovery searches public Hacker News discussions and GitHub issues with user-entered query terms, or ranks saved records. Public search requires network access and may be rate-limited. No external messages are posted.
+- Discovery searches public Hacker News discussions, GitHub issues, public developer profiles, and repositories using user-entered query terms, or ranks saved records. Creator results are public profiles, not measured influencer reach. Public search requires network access and may be rate-limited. No external messages are posted.
 - Activity reports are computed from manually saved records, marked-sent counts, date/channel trends, record completeness and actionable tasks. They cannot measure actual conversions or social reach.
 - Reddit, X, LinkedIn, TikTok and Instagram remain manual channels; their licensed APIs/accounts are not connected.
+- Research runs a bounded, public HTTPS static HTML metadata audit, or analyzes pasted HTML on-device. It saves up to 50 extracted metadata snapshots; no original pasted HTML or credentials are stored. The audit is not a ranking, traffic or AI-visibility measurement.
+- Agent run history saves the explicit user prompt, status, output and source revision locally. Old revision results can be reviewed/copied but must be regenerated before replacing current workspace data. Run one Garden server per database; interrupted runs are marked when it restarts.
 - Three.js renders original animated mascots where WebGL2 is supported; static rendering is the fallback.
 
 ## On-device AI, optional
