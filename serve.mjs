@@ -5,11 +5,16 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {WorkspaceStore,nextActions} from './backend/store.mjs';
+import {createAIEngine} from './backend/ai.mjs';
+import {createAgentSDKEngine} from './backend/agent-sdk.mjs';
+import {discover} from './backend/discovery.mjs';
+import {buildInsights,discoverRecords,exportLeadsCSV} from './backend/insights.mjs';
 const base=fileURLToPath(new URL('./dist/',import.meta.url));
 const port=Number(process.env.PORT||4185);
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('PORT must be 1024-65535');
 const data=path.resolve(process.env.GARDEN_DB||fileURLToPath(new URL('./.garden-data/workspace.sqlite',import.meta.url)));
 const db=new WorkspaceStore(data), host='127.0.0.1:'+port, origin='http://'+host, token=randomBytes(32).toString('hex');
+const ai=process.env.GARDEN_AI_ADAPTER==='direct'?createAIEngine():createAgentSDKEngine();let discoveryBusy=false;
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8'};
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(JSON.stringify(value))}
 function allowed(req){const h=req.headers;return h.host===host&&(!h.origin||h.origin===origin)&&(!h['sec-fetch-site']||['same-origin','none'].includes(h['sec-fetch-site']))}
@@ -34,6 +39,31 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='GET'&&url.pathname==='/api/workspace'){json(res,200,{...db.read(),token});return}
     if(req.method==='GET'&&url.pathname==='/api/summary'){json(res,200,db.summary());return}
     if(req.method==='GET'&&url.pathname==='/api/next-actions'){const w=db.read();json(res,200,{revision:w.revision,...nextActions(w.state)});return}
+    if(req.method==='GET'&&url.pathname==='/api/ai/status'){json(res,200,await ai.status());return}
+    if(req.method==='GET'&&url.pathname==='/api/insights'){
+      const w=db.read(),days=Number(url.searchParams.get('days')||30);
+      if(![7,30,90].includes(days)){json(res,400,{error:'Choose 7, 30 or 90 days.'});return}
+      json(res,200,{revision:w.revision,report:buildInsights(w.state,{days})});return
+    }
+    if(req.method==='GET'&&url.pathname==='/api/saved-search'){
+      const w=db.read();json(res,200,{revision:w.revision,...discoverRecords(w.state,{query:(url.searchParams.get('q')||'').slice(0,120),kind:'all',limit:25})});return
+    }
+    if(req.method==='GET'&&url.pathname==='/api/leads.csv'){
+      res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="garden-leads.csv"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(exportLeadsCSV(db.read().state));return
+    }
+    if(req.method==='POST'&&['/api/ai/run','/api/discovery'].includes(url.pathname)){
+      if(!authed(req)){json(res,403,{error:'Refresh Garden to reconnect.'});return}
+      if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')){json(res,415,{error:'JSON required.'});return}
+      let payload;try{payload=await body(req)}catch(e){json(res,e.status||400,{error:e.message});return}
+      try{
+        if(url.pathname==='/api/ai/run'){
+          const w=db.read();if(payload?.revision!==w.revision){json(res,409,{error:'Workspace changed. Reload and retry.'});return}
+          const result=await ai.run(payload,w.state);json(res,200,{...result,revision:w.revision});return
+        }
+        if(discoveryBusy){json(res,429,{error:'A public search is already running.'});return}
+        discoveryBusy=true;try{json(res,200,await discover(payload))}finally{discoveryBusy=false};return
+      }catch(e){json(res,e.status||500,{error:e.status?e.message:'Garden could not complete this request.'});return}
+    }
     if(req.method==='PUT'&&url.pathname==='/api/workspace'){
       if(!authed(req)){json(res,403,{error:'Refresh Garden to reconnect to the local server.'});return}
       if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')){json(res,415,{error:'JSON required.'});return}
